@@ -337,34 +337,19 @@
     .toast {
       position: fixed;
       left: 50%;
-      bottom: calc(var(--sticky-h) + 28px);
-      transform: translateX(-50%) translateY(16px);
-      background: rgba(47, 158, 68, 0.96);
+      bottom: calc(var(--sticky-h) + 22px);
+      transform: translateX(-50%);
+      background: rgba(75, 59, 71, 0.94);
       color: #fff;
-      padding: 14px 24px;
+      padding: 10px 14px;
       border-radius: 999px;
-      font-size: 16px;
-      font-weight: 800;
-      letter-spacing: 0.02em;
-      white-space: nowrap;
-      box-shadow: 0 8px 28px rgba(47, 158, 68, 0.36), 0 2px 8px rgba(0,0,0,0.12);
+      font-size: 13px;
       opacity: 0;
       pointer-events: none;
-      transition: opacity .28s ease, transform .28s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transition: opacity .25s ease;
       z-index: 99;
     }
-    .toast.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
-    .toast.toast-error {
-      background: rgba(217, 72, 95, 0.96);
-      box-shadow: 0 8px 28px rgba(217, 72, 95, 0.36), 0 2px 8px rgba(0,0,0,0.12);
-    }
-    .toast.toast-warn {
-      background: rgba(199, 121, 43, 0.96);
-      box-shadow: 0 8px 28px rgba(199, 121, 43, 0.36), 0 2px 8px rgba(0,0,0,0.12);
-    }
+    .toast.show { opacity: 1; }
 
 
     .magic-spark, .owl-fly {
@@ -437,30 +422,6 @@
     .sticky-inner.one-button { grid-template-columns: 1fr; }
     .history-card.dimmed { opacity: .55; filter: grayscale(.15); }
 
-    .quick-tags {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 10px;
-    }
-    .quick-tag {
-      min-height: 36px;
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      background: #fff8ef;
-      color: #a05c7b;
-      border: 1px solid #ffd9e8;
-      cursor: pointer;
-      -webkit-tap-highlight-color: transparent;
-      transition: background .15s, border-color .15s;
-    }
-    .quick-tag:active {
-      background: var(--accent-soft);
-      border-color: var(--accent);
-    }
-
   </style>
 </head>
 <body>
@@ -473,7 +434,8 @@
     <div class="tabs">
       <button class="tab-btn active" data-page="record" onclick="switchPage('record')">✒️ 登錄帳目</button>
       <button class="tab-btn" data-page="ledger" onclick="switchPage('ledger')">📜 查閱帳冊</button>
-      <button class="tab-btn" data-page="settings" onclick="switchPage('settings')">⚙️ 設定</button>
+      <button class="tab-btn" data-page="checkpoint" onclick="switchPage('checkpoint')">🔖 結清紀錄</button>
+      <button class="tab-btn" data-page="settings" onclick="switchPage('settings')">🪄 魔法設定</button>
     </div>
 
     <section class="page active" id="page-record">
@@ -503,7 +465,7 @@
         </div>
         <div class="field">
           <label>註記 / 項目名稱</label>
-          <textarea id="note" inputmode="text" spellcheck="true" autocomplete="on" autocapitalize="sentences" placeholder="🪄 記錄這筆支出的項目名稱" oninput="recalculate()"></textarea>
+          <textarea id="note" inputmode="text" spellcheck="true" autocomplete="on" autocapitalize="sentences" placeholder="🪄 記錄這筆魔法支出，可輸入文字、符號、數字" oninput="recalculate()"></textarea>
         </div>
       </div>
 
@@ -660,6 +622,22 @@
 
     </section>
 
+    <section class="page" id="page-checkpoint">
+      <div class="card">
+        <h2 class="section-title">🔖 結清紀錄</h2>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">每月1號自動產生對帳單快照。Beth 確認收款後，按「確認結清」正式封存本期。</p>
+        <div id="checkpointList"><p style="color:var(--muted);font-size:14px;">載入中⋯</p></div>
+      </div>
+      <div class="card">
+        <h2 class="section-title">申請結清</h2>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">產生當下的對帳單快照並發送到 LINE，等待 Beth 確認結清。</p>
+        <div class="actions">
+          <button class="btn-main" onclick="requestCheckpoint()">📋 產生對帳單</button>
+          <button class="btn-sub" onclick="renderCheckpointPage()">🔄 重新整理</button>
+        </div>
+      </div>
+    </section>
+
     <section class="page" id="page-settings">
       <div class="card">
         <h2 class="section-title">魔法設定</h2>
@@ -697,7 +675,8 @@
     <div class="sticky-inner" id="stickyInner">
       <button id="stickyRecord" class="sticky-nav active" data-page="record" onclick="switchPage('record')">✒️ 登錄帳目</button>
       <button id="stickyLedger" class="sticky-nav" data-page="ledger" onclick="switchPage('ledger')">📜 查閱帳冊</button>
-      <button id="stickySettings" class="sticky-nav" data-page="settings" onclick="switchPage('settings')">⚙️ 設定</button>
+      <button id="stickyCheckpoint" class="sticky-nav" data-page="checkpoint" onclick="switchPage('checkpoint')">🔖 結清</button>
+      <button id="stickySettings" class="sticky-nav" data-page="settings" onclick="switchPage('settings')">🪄 魔法設定</button>
     </div>
   </div>
 
@@ -715,12 +694,11 @@
     let entries = [];
     let editingEntryId = null;
     let sequence = 1;
-    let isSubmitting = false;
 
     const PEOPLE = ['Beth', 'Rainie', 'Ann', '普忠家用'];
 
     const USER_STORAGE_KEY = 'homeExpenseCurrentUser';
-    const FORCE_ROLE = 'user';
+    const FORCE_ROLE = 'admin';
     let APP_ROLE = FORCE_ROLE || 'user';
 
     function normalizeUserKey(value) {
@@ -769,21 +747,27 @@
       const stickyInner = document.getElementById('stickyInner');
       const recordBtn = document.getElementById('stickyRecord');
       const ledgerBtn = document.getElementById('stickyLedger');
+      const checkpointBtn = document.getElementById('stickyCheckpoint');
       const settingsBtn = document.getElementById('stickySettings');
       const activePage = document.querySelector('.page.active')?.id?.replace('page-', '') || 'record';
       stickyInner.classList.remove('one-button');
       recordBtn.classList.remove('hidden');
       ledgerBtn.classList.remove('hidden');
+      checkpointBtn.classList.remove('hidden');
       settingsBtn.classList.remove('hidden');
       if (APP_ROLE === 'admin') {
         recordBtn.textContent = '🧾 記帳';
         ledgerBtn.textContent = '📊 查帳';
+        checkpointBtn.textContent = '🔖 結清';
         settingsBtn.textContent = '⚙️ 設定';
         return;
       }
       settingsBtn.classList.add('hidden');
-      stickyInner.classList.add('one-button');
       if (activePage === 'ledger') {
+        recordBtn.classList.remove('hidden');
+        recordBtn.textContent = '🧾 記帳';
+        ledgerBtn.classList.add('hidden');
+      } else if (activePage === 'checkpoint') {
         recordBtn.classList.remove('hidden');
         recordBtn.textContent = '🧾 記帳';
         ledgerBtn.classList.add('hidden');
@@ -794,22 +778,12 @@
       }
     }
 
-    function insertQuickTag(text) {
-      const el = document.getElementById('note');
-      const cur = el.value;
-      el.value = cur ? cur + '、' + text : text;
-      recalculate();
-    }
-
-    function showToast(message, type, duration) {
+    function showToast(message) {
       const toast = document.getElementById('toast');
       toast.textContent = message;
-      toast.className = 'toast' + (type ? ' toast-' + type : '');
-      // Force reflow so transition fires even if called twice quickly
-      void toast.offsetWidth;
       toast.classList.add('show');
       clearTimeout(showToast.timer);
-      showToast.timer = setTimeout(function() { toast.classList.remove('show'); }, duration || 3000);
+      showToast.timer = setTimeout(function() { toast.classList.remove('show'); }, 1600);
     }
 
 
@@ -840,6 +814,9 @@
       renderStickyNav();
       if (page === 'ledger') {
         renderLedgerPage();
+      }
+      if (page === 'checkpoint') {
+        renderCheckpointPage();
       }
     }
 
@@ -887,13 +864,16 @@
         entries = [];
       }
       if (!Array.isArray(entries)) entries = [];
+      entries.sort(function(a, b) {
+        return parseEntryDate(b.createdAt) - parseEntryDate(a.createdAt);
+      });
       updateSequence();
     }
 
     function useServerEntries(serverEntries) {
       if (!Array.isArray(serverEntries)) return;
       entries = serverEntries.slice().sort(function(a, b) {
-        return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+        return parseEntryDate(b.createdAt) - parseEntryDate(a.createdAt);
       });
       updateSequence();
       saveEntriesToLocal();
@@ -1491,14 +1471,32 @@
         useServerEntries(result.entries);
         return result;
       }
-      console.warn('syncEntriesFromServer failed', result);
+      console.warn('syncEntriesFromServer failed', JSON.stringify(result));
       return result || { ok: false, message: '同步失敗' };
+    }
+
+    function extractIdNum(id) {
+      return Number(String(id || '').replace(/[^0-9]/g, '')) || 0;
+    }
+
+    function parseEntryDate(str) {
+      if (!str) return new Date(0);
+      var d = new Date(str);
+      return isNaN(d.getTime()) ? new Date(0) : d;
+    }
+
+    function formatEntryDate(str) {
+      var d = parseEntryDate(str);
+      if (!d || d.getTime() === 0) return '';
+      var m = String(d.getMonth() + 1).padStart(2, '0');
+      var day = String(d.getDate()).padStart(2, '0');
+      return m + '/' + day;
     }
 
     function updateSequence() {
       let maxId = 0;
       entries.forEach(function(entry) {
-        const numeric = Number(String(entry.id || '').replace(/[^0-9]/g, ''));
+        const numeric = extractIdNum(entry.id);
         if (numeric > maxId) maxId = numeric;
       });
       sequence = Math.max(sequence, maxId + 1);
@@ -1520,18 +1518,13 @@
     }
 
         async function submitEntry() {
-      if (isSubmitting) return;
       const check = validateForm();
       const total = roundInt(document.getElementById('totalAmount').value || 0);
       const allocation = getAllocation();
       const assigned = roundInt(allocation.reduce(function(sum, item) { return sum + item.amount; }, 0));
       if (!check.ok) return alert(check.message);
       if (total !== assigned) return alert('分配總和與總額不一致。');
-      isSubmitting = true;
-      const submitBtn = document.getElementById('submitBtn');
-      if (submitBtn) { submitBtn.disabled = true; submitBtn.style.opacity = '0.55'; }
 
-      try {
       const now = nowText();
       const isEditing = !!editingEntryId;
       const entry = {
@@ -1571,7 +1564,7 @@
 
       if (!saveResult || !saveResult.ok) {
         showServerError('雲端寫入失敗', saveResult);
-        showToast('⚠️ 本地已更新，但雲端寫入失敗', 'error');
+        showToast('本地已更新，但雲端寫入失敗');
         return;
       }
 
@@ -1589,7 +1582,7 @@
       if (notifyResult && notifyResult.ok === false) {
         showServerError('LINE 通知失敗', notifyResult);
         magicSparkle('⚠️');
-        showToast('✅ 已入帳，但 LINE 通知失敗', 'warn');
+        showToast('已入帳，但 LINE 通知失敗');
       } else {
         magicSparkle(isEditing ? '🪄' : '✨');
         owlFly('🦉');
@@ -1598,10 +1591,6 @@
 
       resetFormAfterSubmit();
       await syncEntriesFromServer();
-      } finally {
-        isSubmitting = false;
-        updateSubmitButtonState();
-      }
     }
 
     function getCheckoutPreviewText() {
@@ -1618,12 +1607,9 @@
     }
 
         async function submitCheckout() {
-      if (isSubmitting) return;
       const check = validateCheckout();
       if (!check.ok) return alert(check.message);
-      isSubmitting = true;
 
-      try {
       const entry = {
         id: 'C' + sequence++,
         type: 'checkout',
@@ -1651,7 +1637,7 @@
 
       if (!saveResult || !saveResult.ok) {
         showServerError('清帳雲端寫入失敗', saveResult);
-        showToast('⚠️ 本地已清帳，但雲端寫入失敗', 'error');
+        showToast('本地已清帳，但雲端寫入失敗');
         return;
       }
 
@@ -1669,7 +1655,7 @@
       if (notifyResult && notifyResult.ok === false) {
         showServerError('LINE 通知失敗', notifyResult);
         magicSparkle('⚠️');
-        showToast('✅ 清帳已入帳，但 LINE 通知失敗', 'warn');
+        showToast('清帳已入帳，但 LINE 通知失敗');
       } else {
         magicSparkle('💫');
         owlFly('🪶');
@@ -1680,9 +1666,6 @@
       document.getElementById('checkoutNote').value = '已轉帳';
       renderCheckoutPreview();
       await syncEntriesFromServer();
-      } finally {
-        isSubmitting = false;
-      }
     }
 
     function copyPreview() {
@@ -1793,7 +1776,7 @@
     function computeBalances() {
       const balances = {};
       PEOPLE.forEach(function(name) { balances[name] = 0; });
-      entries.filter(function(x) { return x.status === 'active'; }).forEach(function(entry) {
+      getEntriesAfterCheckpoint().forEach(function(entry) {
         if (entry.type === 'expense') {
           entry.settlements.forEach(function(s) {
             balances[s.from] -= roundInt(s.amount);
@@ -1830,13 +1813,30 @@
     }
 
     function renderLedgerPage() {
-      const activeEntries = entries.filter(function(entry) { return entry.status === 'active'; });
-      const monthTotal = activeEntries.filter(function(entry) { return entry.type === 'expense'; }).reduce(function(sum, entry) {
+      const activeEntries = getEntriesAfterCheckpoint();
+      const expenseEntries = activeEntries.filter(function(entry) { return entry.type === 'expense'; });
+      const monthTotal = expenseEntries.reduce(function(sum, entry) {
         return sum + roundInt(entry.total);
       }, 0);
-      const splitTotal = activeEntries.filter(function(entry) { return entry.type === 'expense'; }).reduce(function(sum, entry) {
+      const splitTotal = expenseEntries.reduce(function(sum, entry) {
         return sum + entry.allocation.reduce(function(sub, item) { return sub + roundInt(item.amount); }, 0);
       }, 0);
+
+      // Show period label
+      const cp = getLatestConfirmedCheckpoint();
+      const periodLabel = cp ? ('結清後（' + (cp.confirmedAt || cp.createdAt).slice(0,10) + ' 起）') : '全部期間';
+      const statusCard = document.getElementById('ledgerStatusText');
+      if (statusCard && statusCard.parentElement) {
+        let periodEl = document.getElementById('ledgerPeriodLabel');
+        if (!periodEl) {
+          periodEl = document.createElement('div');
+          periodEl.id = 'ledgerPeriodLabel';
+          periodEl.style = 'font-size:12px;color:var(--muted);margin-bottom:8px;';
+          statusCard.parentElement.insertBefore(periodEl, statusCard.parentElement.firstChild);
+        }
+        periodEl.textContent = '📅 計算範圍：' + periodLabel;
+      }
+
       const balanced = monthTotal === splitTotal;
       document.getElementById('monthExpenseTotal').textContent = '$' + formatMoney(monthTotal);
       document.getElementById('monthSplitTotal').textContent = '$' + formatMoney(splitTotal);
@@ -1876,13 +1876,12 @@
         });
       }
 
-      renderDetailTable(activeEntries, monthTotal, splitTotal);
+      renderDetailTable(expenseEntries, monthTotal, splitTotal);
       renderHistory();
     }
 
-    function renderDetailTable(activeEntries, monthTotal, splitTotal) {
+    function renderDetailTable(expenseEntries, monthTotal, splitTotal) {
       const wrap = document.getElementById('detailTableWrap');
-      const expenseEntries = activeEntries.filter(function(entry) { return entry.type === 'expense'; });
       const visibleNames = PEOPLE;
       let html = '<table><thead><tr><th>日期</th><th>項目</th><th>付款巫師</th><th class="num">總額</th>';
       visibleNames.forEach(function(name) { html += '<th class="num">' + name + '</th>'; });
@@ -1893,7 +1892,7 @@
         const map = {};
         entry.allocation.forEach(function(item) { map[item.name] = roundInt(item.amount); });
         html += '<tr>' +
-          '<td>' + (entry.createdAt || '').slice(5, 10) + '</td>' +
+          '<td>' + formatEntryDate(entry.createdAt) + '</td>' +
           '<td>' + (entry.note || '') + '</td>' +
           '<td>' + (entry.payer || '') + '</td>' +
           '<td class="num">' + formatMoney(entry.total) + '</td>';
@@ -1936,7 +1935,7 @@
       const activeEntries = entries.filter(function(entry) { return entry.status === 'active' && entry.type === 'expense'; });
       const lines = ['【分帳帳冊明細表】'];
       activeEntries.forEach(function(entry) {
-        lines.push((entry.createdAt || '').slice(5, 10) + '｜' + (entry.note || '') + '｜' + entry.payer + '｜$' + formatMoney(entry.total));
+        lines.push(formatEntryDate(entry.createdAt) + '｜' + (entry.note || '') + '｜' + entry.payer + '｜$' + formatMoney(entry.total));
       });
       copyText(lines.join('\n'), '已複製表格摘要');
     }
@@ -1973,6 +1972,164 @@
       win.document.close();
       setTimeout(function() { win.print(); }, 400);
     }
+
+    // ===== 結清紀錄 =====
+    const CHECKPOINT_KEY = 'homeExpenseCheckpoints';
+    let checkpoints = [];
+
+    function loadCheckpoints() {
+      try {
+        const raw = localStorage.getItem(CHECKPOINT_KEY);
+        checkpoints = raw ? JSON.parse(raw) : [];
+      } catch (e) { checkpoints = []; }
+      if (!Array.isArray(checkpoints)) checkpoints = [];
+    }
+
+    function saveCheckpoints() {
+      try { localStorage.setItem(CHECKPOINT_KEY, JSON.stringify(checkpoints)); } catch (e) {}
+    }
+
+    function getLatestConfirmedCheckpoint() {
+      const confirmed = checkpoints.filter(function(c) { return c.status === 'confirmed'; });
+      if (!confirmed.length) return null;
+      return confirmed.reduce(function(latest, c) {
+        return new Date(c.createdAt) > new Date(latest.createdAt) ? c : latest;
+      });
+    }
+
+    function getEntriesAfterCheckpoint() {
+      const cp = getLatestConfirmedCheckpoint();
+      if (!cp) return entries.filter(function(e) { return e.status === 'active'; });
+      const cutoff = new Date(cp.confirmedAt || cp.createdAt);
+      return entries.filter(function(e) {
+        return e.status === 'active' && new Date(e.createdAt) > cutoff;
+      });
+    }
+
+    function buildCheckpointSnapshot() {
+      const scopedEntries = getEntriesAfterCheckpoint();
+      const balances = {};
+      PEOPLE.forEach(function(name) { balances[name] = 0; });
+      scopedEntries.forEach(function(entry) {
+        if (entry.type === 'expense') {
+          (entry.settlements || []).forEach(function(s) {
+            balances[s.from] -= roundInt(s.amount);
+            balances[s.to] += roundInt(s.amount);
+          });
+        } else if (entry.type === 'checkout') {
+          balances[entry.from] += roundInt(entry.amount);
+          balances[entry.to] -= roundInt(entry.amount);
+        }
+      });
+      const suggestions = computeSettlementSuggestions(balances);
+      const monthTotal = scopedEntries.filter(function(e) { return e.type === 'expense'; })
+        .reduce(function(sum, e) { return sum + roundInt(e.total); }, 0);
+      return { balances: balances, suggestions: suggestions, monthTotal: monthTotal, entryCount: scopedEntries.length };
+    }
+
+    function buildCheckpointLineText(snapshot, label) {
+      const lines = [
+        '📋【多比對帳單】' + (label || ''),
+        '',
+        '💰 本期總支出：$' + formatMoney(snapshot.monthTotal),
+        '📊 共 ' + snapshot.entryCount + ' 筆',
+        ''
+      ];
+      if (!snapshot.suggestions.length) {
+        lines.push('・帳目平衡，無需清帳 🟢');
+      } else {
+        lines.push('📌 建議清帳：');
+        snapshot.suggestions.forEach(function(s) {
+          lines.push('・' + s.from + ' ➜ ' + s.to + '：$' + formatMoney(s.amount));
+        });
+      }
+      lines.push('');
+      lines.push('確認收款後，請 Beth 至帳冊按「確認結清」封存本期。');
+      lines.push('https://bace0621.github.io/dobby-ledger/');
+      return lines.join('\n');
+    }
+
+    async function requestCheckpoint() {
+      const snapshot = buildCheckpointSnapshot();
+      const label = nowText();
+      const cp = {
+        id: 'CP' + Date.now(),
+        createdAt: new Date().toISOString(),
+        createdBy: CURRENT_USER,
+        status: 'pending',
+        label: label,
+        snapshot: snapshot
+      };
+      checkpoints.unshift(cp);
+      saveCheckpoints();
+
+      const text = buildCheckpointLineText(snapshot, label);
+      const result = await sendExternalNotify(text, cp.id);
+      if (result && result.ok !== false) {
+        showToast('📋 對帳單已產生並發送到 LINE');
+        owlFly('🦉');
+      } else {
+        showToast('對帳單已產生，但 LINE 發送失敗');
+      }
+      renderCheckpointPage();
+    }
+
+    function confirmCheckpoint(cpId) {
+      if (CURRENT_USER !== 'Beth') return alert('只有 Beth 可以確認結清。');
+      const cp = checkpoints.find(function(c) { return c.id === cpId; });
+      if (!cp) return;
+      if (!confirm('確認封存本期帳目？封存後本期帳目將隱藏，僅 Beth 可調閱。')) return;
+      cp.status = 'confirmed';
+      cp.confirmedAt = new Date().toISOString();
+      cp.confirmedBy = CURRENT_USER;
+      saveCheckpoints();
+      showToast('✅ 本期已結清封存');
+      renderCheckpointPage();
+      renderLedgerPage();
+    }
+
+    function renderCheckpointPage() {
+      loadCheckpoints();
+      const box = document.getElementById('checkpointList');
+      if (!box) return;
+      if (!checkpoints.length) {
+        box.innerHTML = '<p style="color:var(--muted);font-size:14px;">尚無結清紀錄。按「產生對帳單」開始第一期。</p>';
+        return;
+      }
+      let html = '';
+      checkpoints.forEach(function(cp) {
+        const snap = cp.snapshot || {};
+        const suggestions = snap.suggestions || [];
+        const isConfirmed = cp.status === 'confirmed';
+        const canConfirm = !isConfirmed && CURRENT_USER === 'Beth';
+        html += '<div style="border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;background:' + (isConfirmed ? '#f6fff8' : 'var(--accent-soft)') + '">';
+        html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">';
+        html += '<strong style="font-size:14px;">' + (cp.label || cp.createdAt) + '</strong>';
+        html += '<span style="font-size:12px;padding:3px 10px;border-radius:20px;background:' + (isConfirmed ? '#d3f9d8' : '#fff3bf') + ';color:' + (isConfirmed ? '#2f9e44' : '#c77800') + ';">' + (isConfirmed ? '✅ 已結清' : '⏳ 待確認') + '</span>';
+        html += '</div>';
+        html += '<div style="font-size:13px;color:var(--muted);margin-bottom:8px;">本期支出：$' + formatMoney(snap.monthTotal || 0) + '　共 ' + (snap.entryCount || 0) + ' 筆</div>';
+        if (suggestions.length) {
+          html += '<div style="font-size:13px;margin-bottom:8px;">';
+          suggestions.forEach(function(s) {
+            html += '<div style="padding:3px 0;">・' + s.from + ' ➜ ' + s.to + '：<strong>$' + formatMoney(s.amount) + '</strong></div>';
+          });
+          html += '</div>';
+        } else {
+          html += '<div style="font-size:13px;color:var(--ok);margin-bottom:8px;">帳目平衡，無需清帳 🟢</div>';
+        }
+        if (isConfirmed) {
+          html += '<div style="font-size:12px;color:var(--muted);">由 ' + (cp.confirmedBy || 'Beth') + ' 於 ' + (cp.confirmedAt ? cp.confirmedAt.slice(0,10) : '') + ' 確認結清</div>';
+        } else if (canConfirm) {
+          html += '<button class="btn-main" style="margin-top:8px;width:100%;" onclick="confirmCheckpoint(\'' + cp.id + '\')">✅ 確認結清</button>';
+        } else {
+          html += '<div style="font-size:12px;color:var(--muted);margin-top:4px;">等待 Beth 確認結清</div>';
+        }
+        html += '</div>';
+      });
+      box.innerHTML = html;
+    }
+
+    loadCheckpoints();
 
     loadConfig();
     loadEntriesFromLocal();
