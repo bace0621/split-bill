@@ -1343,7 +1343,7 @@
       return text;
     }
 
-    function buildPrettyLineMessage(entry) {
+    function buildPrettyLineMessage(entry, isEditing) {
       if (entry.type === 'checkout') {
         return [
           '✨【多比清帳通知】',
@@ -1357,7 +1357,7 @@
         ].join('\n');
       }
       const lines = [
-        '✨【多比分帳通知】',
+        isEditing ? '✏️【多比修改通知】此筆為更新紀錄，非新帳' : '✨【多比分帳通知】',
         '',
         '👤 付款巫師：' + entry.payer,
         '💰 總金額：$' + formatMoney(entry.total),
@@ -1599,7 +1599,7 @@
         lineMessage: '',
         status: 'active'
       };
-      entry.lineMessage = buildPrettyLineMessage(entry);
+      entry.lineMessage = buildPrettyLineMessage(entry, isEditing);
 
       if (isEditing) {
         const idx = entries.findIndex(function(x) { return x.id === editingEntryId; });
