@@ -2104,8 +2104,8 @@
         });
       }
 
-      // 本期明細
-      renderDetailTable(expenseEnts, monthTotal, splitTotal);
+      // 本期明細（含還款紀錄）
+      renderDetailTable(settleEnts, monthTotal, splitTotal);
 
       // 未出帳款項
       const nextCard = document.getElementById('nextPeriodCard');
@@ -2122,34 +2122,70 @@
       renderHistory();
     }
 
-    function renderDetailTable(expenseEntries, monthTotal, splitTotal) {
+    function renderDetailTable(allEntries, monthTotal, splitTotal) {
       const wrap = document.getElementById('detailTableWrap');
       const visibleNames = PEOPLE;
-      let html = '<table><thead><tr><th>日期</th><th>項目</th><th>付款巫師</th><th class="num">總額</th>';
+
+      // 依日期排序，expense 和 checkout 混排
+      const sorted = allEntries.slice().sort(function(a, b) {
+        return new Date(a.createdAt) - new Date(b.createdAt);
+      });
+
+      let html = '<table><thead><tr>'
+        + '<th>日期</th><th>項目</th><th>類型</th><th>付款巫師</th><th class="num">總額</th>';
       visibleNames.forEach(function(name) { html += '<th class="num">' + name + '</th>'; });
       html += '<th>驗證</th></tr></thead><tbody>';
-      expenseEntries.forEach(function(entry) {
-        const rowTotal = (entry.allocation||[]).reduce(function(sum, item) { return sum + roundInt(item.amount); }, 0);
-        const ok = rowTotal === roundInt(entry.total);
-        const map = {};
-        (entry.allocation||[]).forEach(function(item) { map[item.name] = roundInt(item.amount); });
-        html += '<tr>'
-          + '<td>' + formatEntryDate(entry.createdAt) + '</td>'
-          + '<td>' + (entry.note || '') + '</td>'
-          + '<td>' + (entry.payer || '') + '</td>'
-          + '<td class="num">' + formatMoney(entry.total) + '</td>';
-        visibleNames.forEach(function(name) {
-          html += '<td class="num">' + formatMoney(map[name] || 0) + '</td>';
-        });
-        html += '<td>' + (ok ? '✅ 一致' : '❌') + '</td></tr>';
+
+      sorted.forEach(function(entry) {
+        if (entry.type === 'expense') {
+          const rowTotal = (entry.allocation||[]).reduce(function(sum, item) { return sum + roundInt(item.amount); }, 0);
+          const ok = rowTotal === roundInt(entry.total);
+          const map = {};
+          (entry.allocation||[]).forEach(function(item) { map[item.name] = roundInt(item.amount); });
+          html += '<tr>'
+            + '<td>' + formatEntryDate(entry.createdAt) + '</td>'
+            + '<td>' + (entry.note || '') + '</td>'
+            + '<td style="font-size:12px;color:var(--muted);">消費</td>'
+            + '<td>' + (entry.payer || '') + '</td>'
+            + '<td class="num">$' + formatMoney(entry.total) + '</td>';
+          visibleNames.forEach(function(name) {
+            const amt = map[name] || 0;
+            html += '<td class="num">' + (amt ? '$' + formatMoney(amt) : '—') + '</td>';
+          });
+          html += '<td>' + (ok ? '✅' : '❌') + '</td></tr>';
+
+        } else if (entry.type === 'checkout') {
+          const fromName = entry.from;
+          const toName = entry.to;
+          const amt = roundInt(entry.amount);
+          // 還款行：背景淡綠，總額顯示 —，from欄−，to欄+
+          html += '<tr style="background:#f6fff8;">'
+            + '<td>' + formatEntryDate(entry.createdAt) + '</td>'
+            + '<td style="color:var(--ok);">' + (entry.note || '還款') + '</td>'
+            + '<td style="font-size:12px;"><span style="color:#2f9e44;font-weight:600;">💸 還款</span></td>'
+            + '<td style="color:var(--ok);">' + fromName + '</td>'
+            + '<td class="num" style="color:var(--muted);">—</td>';
+          visibleNames.forEach(function(name) {
+            if (name === toName) {
+              html += '<td class="num" style="color:var(--ok);font-weight:600;">+$' + formatMoney(amt) + '</td>';
+            } else if (name === fromName) {
+              html += '<td class="num" style="color:var(--warn);font-weight:600;">−$' + formatMoney(amt) + '</td>';
+            } else {
+              html += '<td class="num" style="color:var(--muted);">—</td>';
+            }
+          });
+          html += '<td style="color:var(--ok);">💸</td></tr>';
+        }
       });
-      html += '</tbody><tfoot><tr><td colspan="3">總計</td><td class="num">' + formatMoney(monthTotal) + '</td>';
+
+      // 總計列：只計算 expense
+      html += '</tbody><tfoot><tr><td colspan="4">消費總計</td><td class="num">$' + formatMoney(monthTotal) + '</td>';
       visibleNames.forEach(function(name) {
-        const personTotal = expenseEntries.reduce(function(sum, entry) {
+        const personTotal = allEntries.filter(function(e){return e.type==='expense';}).reduce(function(sum, entry) {
           const found = (entry.allocation||[]).find(function(item) { return item.name === name; });
           return sum + roundInt(found ? found.amount : 0);
         }, 0);
-        html += '<td class="num">' + formatMoney(personTotal) + '</td>';
+        html += '<td class="num">$' + formatMoney(personTotal) + '</td>';
       });
       html += '<td>' + (monthTotal === splitTotal ? '✅' : '❌') + '</td></tr></tfoot></table>';
       wrap.innerHTML = html;
