@@ -618,11 +618,32 @@
       </div>
 
       <div class="card">
-        <h2 class="section-title">📜 本期帳冊明細</h2>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <h2 class="section-title" style="margin:0;">📜 本期帳冊明細</h2>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+          <div style="flex:1;min-width:120px;">
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">付款巫師</label>
+            <select id="filterPayer" onchange="applyTableFilter()" style="width:100%;padding:8px 10px;border-radius:12px;border:1px solid var(--line);font-size:13px;background:var(--card);color:var(--text);">
+              <option value="">全部</option>
+            </select>
+          </div>
+          <div style="flex:1;min-width:120px;">
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">花費者</label>
+            <select id="filterSpender" onchange="applyTableFilter()" style="width:100%;padding:8px 10px;border-radius:12px;border:1px solid var(--line);font-size:13px;background:var(--card);color:var(--text);">
+              <option value="">全部</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button class="btn-sub" style="font-size:12px;padding:8px 12px;" onclick="resetTableFilter()">✕ 清除</button>
+          </div>
+        </div>
+        <div id="filterSummary" style="font-size:12px;color:var(--muted);margin-bottom:8px;display:none;"></div>
         <div class="table-shell" id="detailTableWrap"></div>
-        <div class="actions" style="margin-top:10px;">
-          <button class="btn-sub" onclick="exportPDF()">📜 匯出 PDF 帳冊</button>
-          <button class="btn-sub" onclick="copyTableSummary()">📋 複製帳冊摘要</button>
+        <div class="actions" style="margin-top:12px;">
+          <button class="btn-sub" onclick="exportExcel()">📊 下載 Excel</button>
+          <button class="btn-sub" onclick="exportPDF()">📜 匯出 PDF</button>
+          <button class="btn-sub" onclick="copyTableSummary()">📋 複製摘要</button>
         </div>
       </div>
 
@@ -2105,6 +2126,7 @@
       }
 
       // 本期明細（含還款紀錄）
+      initTableFilters(settleEnts);
       renderDetailTable(settleEnts, monthTotal, splitTotal);
 
       // 未出帳款項
@@ -2120,6 +2142,141 @@
       }
 
       renderHistory();
+    }
+
+    let _allDetailEntries = [];
+
+    function initTableFilters(allEntries) {
+      _allDetailEntries = allEntries;
+      const payerSel = document.getElementById('filterPayer');
+      const spenderSel = document.getElementById('filterSpender');
+      if (!payerSel || !spenderSel) return;
+      const savedPayer = payerSel.value;
+      const savedSpender = spenderSel.value;
+      payerSel.innerHTML = '<option value="">全部付款巫師</option>';
+      spenderSel.innerHTML = '<option value="">全部花費者</option>';
+      const payers = [];
+      allEntries.forEach(function(e) {
+        const p = e.type === 'expense' ? e.payer : e.from;
+        if (p && !payers.includes(p)) payers.push(p);
+      });
+      payers.forEach(function(p) {
+        payerSel.innerHTML += '<option value="' + p + '"' + (p===savedPayer?' selected':'') + '>' + p + '</option>';
+      });
+      PEOPLE.forEach(function(p) {
+        spenderSel.innerHTML += '<option value="' + p + '"' + (p===savedSpender?' selected':'') + '>' + p + '</option>';
+      });
+    }
+
+    function getFilteredEntries() {
+      const payer = (document.getElementById('filterPayer')||{}).value || '';
+      const spender = (document.getElementById('filterSpender')||{}).value || '';
+      return _allDetailEntries.filter(function(e) {
+        if (e.type === 'expense') {
+          if (payer && e.payer !== payer) return false;
+          if (spender) {
+            const found = (e.allocation||[]).find(function(a){ return a.name===spender && roundInt(a.amount)>0; });
+            if (!found) return false;
+          }
+          return true;
+        } else if (e.type === 'checkout') {
+          if (payer && e.from !== payer) return false;
+          if (spender && e.from !== spender && e.to !== spender) return false;
+          return true;
+        }
+        return false;
+      });
+    }
+
+    function applyTableFilter() {
+      const filtered = getFilteredEntries();
+      const expOnly = filtered.filter(function(e){return e.type==='expense';});
+      const total = expOnly.reduce(function(s,e){return s+roundInt(e.total);},0);
+      const split = expOnly.reduce(function(s,e){return s+(e.allocation||[]).reduce(function(ss,a){return ss+roundInt(a.amount);},0);},0);
+      const payer = document.getElementById('filterPayer').value;
+      const spender = document.getElementById('filterSpender').value;
+      const summary = document.getElementById('filterSummary');
+      if (payer || spender) {
+        const parts = [];
+        if (payer) parts.push('付款：' + payer);
+        if (spender) parts.push('花費者：' + spender);
+        summary.textContent = '篩選中：' + parts.join('　') + '　共 ' + filtered.length + ' 筆　消費 $' + formatMoney(total);
+        summary.style.display = '';
+      } else {
+        summary.style.display = 'none';
+      }
+      renderDetailTable(filtered, total, split);
+    }
+
+    function resetTableFilter() {
+      document.getElementById('filterPayer').value = '';
+      document.getElementById('filterSpender').value = '';
+      applyTableFilter();
+    }
+
+    function exportExcel() {
+      const filtered = getFilteredEntries();
+      const sorted = filtered.slice().sort(function(a,b){return new Date(a.createdAt)-new Date(b.createdAt);});
+      const header = ['日期','項目','類型','付款巫師','總額'].concat(PEOPLE).concat(['驗證']);
+      const rows = [header];
+      sorted.forEach(function(entry) {
+        if (entry.type === 'expense') {
+          const map = {};
+          (entry.allocation||[]).forEach(function(item){map[item.name]=roundInt(item.amount);});
+          const rowTotal = (entry.allocation||[]).reduce(function(s,a){return s+roundInt(a.amount);},0);
+          const ok = rowTotal === roundInt(entry.total);
+          const row = [formatEntryDate(entry.createdAt), entry.note||'', '消費', entry.payer||'', roundInt(entry.total)];
+          PEOPLE.forEach(function(name){row.push(map[name]||0);});
+          row.push(ok?'✅':'❌');
+          rows.push(row);
+        } else if (entry.type === 'checkout') {
+          const amt = roundInt(entry.amount);
+          const row = [formatEntryDate(entry.createdAt), entry.note||'還款', '💸 還款', entry.from, '—'];
+          PEOPLE.forEach(function(name){
+            if (name===entry.to) row.push(amt);
+            else if (name===entry.from) row.push(-amt);
+            else row.push('');
+          });
+          row.push('💸');
+          rows.push(row);
+        }
+      });
+      const expOnly = filtered.filter(function(e){return e.type==='expense';});
+      const total = expOnly.reduce(function(s,e){return s+roundInt(e.total);},0);
+      const totRow = ['','','','消費總計',total];
+      PEOPLE.forEach(function(name){
+        totRow.push(expOnly.reduce(function(s,e){
+          const f=(e.allocation||[]).find(function(a){return a.name===name;});
+          return s+roundInt(f?f.amount:0);
+        },0));
+      });
+      totRow.push('');
+      rows.push(totRow);
+      const payer = document.getElementById('filterPayer').value;
+      const spender = document.getElementById('filterSpender').value;
+      const infoRows = [['分帳帳冊明細表'],['匯出時間：'+nowText()]];
+      if (payer||spender) {
+        const f=[];
+        if (payer) f.push('付款巫師：'+payer);
+        if (spender) f.push('花費者：'+spender);
+        infoRows.push(['篩選：'+f.join('　')]);
+      }
+      infoRows.push([]);
+      const allRows = infoRows.concat(rows);
+      const csv = '\uFEFF' + allRows.map(function(row){
+        return row.map(function(cell){
+          const s = String(cell===null||cell===undefined?'':cell);
+          return (s.includes(',')||s.includes('\n')||s.includes('"')) ? '"'+s.replace(/"/g,'""')+'"' : s;
+        }).join(',');
+      }).join('\n');
+      const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '分帳帳冊明細表_'+nowText().replace(/[/:]/g,'-').replace(/\s/g,'_')+'.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('📊 Excel 檔案下載中');
     }
 
     function renderDetailTable(allEntries, monthTotal, splitTotal) {
@@ -2274,27 +2431,42 @@
     }
 
     function exportPDF() {
+      const filtered = getFilteredEntries();
+      const expOnly = filtered.filter(function(e){return e.type==='expense';});
+      const total = expOnly.reduce(function(s,e){return s+roundInt(e.total);},0);
+      const split = expOnly.reduce(function(s,e){return s+(e.allocation||[]).reduce(function(ss,a){return ss+roundInt(a.amount);},0);},0);
       const balances = computeBalances();
       const suggestions = computeSettlementSuggestions(balances);
+      const payer = document.getElementById('filterPayer').value;
+      const spender = document.getElementById('filterSpender').value;
+      const filterNote = (payer||spender)
+        ? '<p style="color:#888;font-size:12px;margin-bottom:12px;">篩選：'+(payer?'付款巫師 '+payer:'')+(payer&&spender?'　':'')+(spender?'花費者 '+spender:'')+'</p>'
+        : '';
+      // 暫存當前表格，用篩選後資料重渲
+      const prevHtml = document.getElementById('detailTableWrap').innerHTML;
+      renderDetailTable(filtered, total, split);
       const table = document.getElementById('detailTableWrap').innerHTML;
+      document.getElementById('detailTableWrap').innerHTML = prevHtml;
       const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>分帳帳冊明細表</title><style>'
-        + 'body{font-family:Arial,"Noto Sans TC",sans-serif;padding:24px;color:#333}'
-        + 'h1{font-size:22px;margin-bottom:8px}p{margin:0 0 16px;color:#666}'
-        + 'table{width:100%;border-collapse:collapse;font-size:13px}'
-        + 'th,td{border:1px solid #ddd;padding:8px;text-align:left}'
-        + 'th,td.num{text-align:right}th{background:#f7f7f7}'
-        + 'tfoot td{font-weight:700;background:#fafafa}.block{margin-top:20px}'
+        + 'body{font-family:Arial,"Noto Sans TC",sans-serif;padding:24px;color:#333;font-size:13px}'
+        + 'h1{font-size:20px;margin-bottom:4px}p{margin:0 0 12px;color:#666}'
+        + 'table{width:100%;border-collapse:collapse;font-size:12px}'
+        + 'th,td{border:1px solid #ddd;padding:6px 8px;text-align:left}'
+        + '.num{text-align:right}th{background:#f7f7f7;font-weight:600}'
+        + 'tfoot td{font-weight:700;background:#fafafa}'
+        + '.block{margin-top:20px}h2{font-size:15px;margin-bottom:6px}'
+        + '@media print{body{padding:12px}}'
         + '</style></head><body>'
-        + '<h1>分帳帳冊明細表</h1>'
-        + '<p>匯出時間：' + nowText() + '</p>'
-        + table
+        + '<h1>✨ 分帳帳冊明細表</h1>'
+        + '<p>匯出時間：'+nowText()+'</p>'
+        + filterNote + table
         + '<div class="block"><h2>結算建議</h2><p>'
-        + (suggestions.length ? suggestions.map(function(item){ return item.from + ' → ' + item.to + '：$' + formatMoney(item.amount); }).join('<br>') : '目前無需清帳')
+        + (suggestions.length ? suggestions.map(function(item){return item.from+' → '+item.to+'：$'+formatMoney(item.amount);}).join('<br>') : '目前無需清帳')
         + '</p></div></body></html>';
-      const win = window.open('', '_blank');
+      const win = window.open('','_blank');
       win.document.write(html);
       win.document.close();
-      setTimeout(function() { win.print(); }, 400);
+      setTimeout(function(){win.print();},400);
     }
 
     loadPeriods();
